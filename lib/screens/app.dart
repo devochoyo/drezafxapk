@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -12,6 +14,10 @@ import 'internet.dart';
 
 /// The website that is wrapped by the app.
 const String kHomeUrl = 'https://freedrezafx.onrender.com';
+
+/// Firebase console > Authentication > Sign-in method > Google >
+/// Web SDK configuration > "Web client ID" (ends with .apps.googleusercontent.com).
+const String kGoogleWebClientId = 'PASTE_WEB_CLIENT_ID_HERE';
 
 /// Makes the page fit the screen (no "zoomed in" look) even if the site's
 /// viewport tag is missing or not mobile-friendly.
@@ -40,6 +46,8 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
   late final WebViewController _web;
   StreamSubscription<List<ConnectivityResult>>? _connSub;
   Timer? _poll;
+  Timer? _revealTimer;
+  String _lastError = '';
 
   bool _offline = false; // show the internet screen on top of the web page
   bool _ready = false; // a page has finished loading successfully
@@ -55,6 +63,12 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _initWebView();
     _initConnectivity();
+    // Never stay on the loading cover for long: after 15s show the page itself.
+    _revealTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted && !_ready && !_offline && !_pageFailed) {
+        setState(() => _ready = true);
+      }
+    });
   }
 
   // ---------------------------------------------------------------- WebView
@@ -64,18 +78,24 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(DzColors.bg)
       ..enableZoom(false)
+      ..addJavaScriptChannel('DrezaNative', onMessageReceived: (m) {
+        if (m.message == 'google') _nativeGoogleSignIn();
+      })
       ..setNavigationDelegate(NavigationDelegate(
         onPageStarted: (url) {
           _lastUrl = url;
           _pageFailed = false;
         },
-        onPageFinished: (url) async {
+        onProgress: (p) {
+          if (p >= 75 && !_pageFailed && !_ready && mounted) {
+            setState(() => _ready = true);
+          }
+        },
+        onPageFinished: (url) {
           if (_pageFailed) return;
-          try {
-            await _web.runJavaScript(_fitJs);
-          } catch (_) {}
           _autoRetries = 0;
           if (mounted && !_ready) setState(() => _ready = true);
+          _web.runJavaScript(_fitJs).catchError((_) {});
         },
         onWebResourceError: _onWebError,
         onNavigationRequest: _onNavigation,
@@ -89,6 +109,42 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
 
     controller.loadRequest(Uri.parse(kHomeUrl));
     _web = controller;
+  }
+
+  // ------------------------------------------------- Google sign-in (native)
+
+  void _sendGoogleResult({String? idToken, String? accessToken, String? error}) {
+    _web.runJavaScript(
+      'window.__drezaGoogleResult && window.__drezaGoogleResult('
+      '${jsonEncode(idToken)}, ${jsonEncode(accessToken)}, ${jsonEncode(error)});',
+    );
+  }
+
+  Future<void> _nativeGoogleSignIn() async {
+    if (kGoogleWebClientId.contains('PASTE')) {
+      _sendGoogleResult(error: 'Google sign-in is not set up in the app yet.');
+      return;
+    }
+    try {
+      final google = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: kGoogleWebClientId,
+      );
+      await google.signOut(); // always show the account picker
+      final account = await google.signIn();
+      if (account == null) {
+        _sendGoogleResult(error: 'cancelled');
+        return;
+      }
+      final auth = await account.authentication;
+      if (auth.idToken == null) {
+        _sendGoogleResult(error: 'Google did not return a sign-in token. Please try again.');
+        return;
+      }
+      _sendGoogleResult(idToken: auth.idToken, accessToken: auth.accessToken);
+    } catch (e) {
+      _sendGoogleResult(error: 'Google sign-in failed. Please try again.');
+    }
   }
 
   Future<NavigationDecision> _onNavigation(NavigationRequest request) async {
@@ -107,7 +163,8 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
   Future<void> _onWebError(WebResourceError error) async {
     if (error.isForMainFrame == false) return;
     _pageFailed = true;
-    if (mounted && _ready) setState(() => _ready = false);
+    _lastError = '${error.errorCode}: ${error.description}';
+    if (mounted) setState(() => _ready = false);
 
     await _checkNow();
     if (!mounted || _offline) return; // the internet screen takes over
@@ -199,6 +256,7 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _connSub?.cancel();
     _poll?.cancel();
+    _revealTimer?.cancel();
     super.dispose();
   }
 
@@ -235,7 +293,7 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
               child: AnimatedOpacity(
                 opacity: showSplash ? 1 : 0,
                 duration: const Duration(milliseconds: 350),
-                child: const _Splash(),
+                child: _Splash(error: _lastError),
               ),
             ),
             // Internet screen overlaps the web page instantly.
@@ -256,7 +314,8 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
 }
 
 class _Splash extends StatelessWidget {
-  const _Splash();
+  final String error;
+  const _Splash({this.error = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -278,6 +337,15 @@ class _Splash extends StatelessWidget {
             height: 26,
             child: CircularProgressIndicator(strokeWidth: 2.4, color: DzColors.green),
           ),
+          if (error.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Text(error,
+                  textAlign: TextAlign.center,
+                  style: dzText(12, FontWeight.w400, DzColors.muted)),
+            ),
+          ],
         ],
       ),
     );
