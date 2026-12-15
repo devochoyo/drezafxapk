@@ -1,0 +1,18 @@
+# Signing credentials: never commit these (they live in GitHub Actions secrets)
+android/key.properties
+android/app/*.jks
+android/app/*.keystore
+*.jks
+*.keystore
+
+# Local machine files
+android/local.properties
+android/.gradle/
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+.idea/
+*.iml
+.DS_Store
