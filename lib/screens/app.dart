@@ -120,6 +120,14 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _showGoogleError(String detail) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text('Google sign-in error: $detail'),
+      duration: const Duration(seconds: 12),
+    ));
+  }
+
   Future<void> _nativeGoogleSignIn() async {
     if (kGoogleWebClientId.contains('PASTE')) {
       _sendGoogleResult(error: 'Google sign-in is not set up in the app yet.');
@@ -138,11 +146,14 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
       }
       final auth = await account.authentication;
       if (auth.idToken == null) {
+        _showGoogleError('Google returned no ID token (check the Web client ID)');
         _sendGoogleResult(error: 'Google did not return a sign-in token. Please try again.');
         return;
       }
       _sendGoogleResult(idToken: auth.idToken, accessToken: auth.accessToken);
     } catch (e) {
+      // Show the real reason on screen (app only), e.g. "ApiException: 10" = SHA-1 mismatch.
+      _showGoogleError('$e');
       _sendGoogleResult(error: 'Google sign-in failed. Please try again.');
     }
   }
