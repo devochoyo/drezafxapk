@@ -17,7 +17,7 @@ const String kHomeUrl = 'https://freedrezafx.onrender.com';
 
 /// Firebase console > Authentication > Sign-in method > Google >
 /// Web SDK configuration > "Web client ID" (ends with .apps.googleusercontent.com).
-const String kGoogleWebClientId = '252664766159-rofltdjmrisa9bstsrhs3jjt8u23fhrj.apps.googleusercontent.com';
+const String kGoogleWebClientId = '109368490678-tdi7ghl5psv7ngv118lj3u36au7d9r3k.apps.googleusercontent.com';
 
 /// Makes the page fit the screen (no "zoomed in" look) even if the site's
 /// viewport tag is missing or not mobile-friendly.
