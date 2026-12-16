@@ -6,7 +6,8 @@ import 'screens/app.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  // Follow the device: rotates whenever the phone's auto-rotate is on.
+  await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Color(0xFF131722),
     statusBarIconBrightness: Brightness.light,

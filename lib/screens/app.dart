@@ -47,6 +47,7 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? _connSub;
   Timer? _poll;
   Timer? _revealTimer;
+  Timer? _resizeTimer;
   String _lastError = '';
 
   bool _offline = false; // show the internet screen on top of the web page
@@ -262,12 +263,25 @@ class _AppScreenState extends State<AppScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _checkNow();
   }
 
+  /// Screen rotated / resized: tell the page so charts re-fit the new size.
+  @override
+  void didChangeMetrics() {
+    _resizeTimer?.cancel();
+    _resizeTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted || _offline) return;
+      _web
+          .runJavaScript("window.dispatchEvent(new Event('resize'));")
+          .catchError((_) {});
+    });
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _connSub?.cancel();
     _poll?.cancel();
     _revealTimer?.cancel();
+    _resizeTimer?.cancel();
     super.dispose();
   }
 
@@ -333,7 +347,8 @@ class _Splash extends StatelessWidget {
     return Container(
       color: DzColors.bg,
       alignment: Alignment.center,
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const LogoMark(size: 64),
@@ -358,6 +373,7 @@ class _Splash extends StatelessWidget {
             ),
           ],
         ],
+      ),
       ),
     );
   }

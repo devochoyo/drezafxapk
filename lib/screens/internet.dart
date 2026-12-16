@@ -84,7 +84,7 @@ class InternetScreen extends StatefulWidget {
 }
 
 class _InternetScreenState extends State<InternetScreen> with TickerProviderStateMixin {
-  static const double _w = 1080, _h = 2160;
+  static const double _pw = 1080, _ph = 2160; // portrait canvas
 
   late final AnimationController _enter =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..forward();
@@ -149,24 +149,28 @@ class _InternetScreenState extends State<InternetScreen> with TickerProviderStat
       child: Material(
         color: DzColors.bg,
         child: LayoutBuilder(builder: (context, box) {
-          final s = math.min(box.maxWidth / _w, box.maxHeight / _h);
-          final ox = (box.maxWidth - _w * s) / 2;
-          final oy = (box.maxHeight - _h * s) / 2;
+          // Landscape gets its own 2160 x 1080 canvas instead of a tiny portrait one.
+          final land = box.maxWidth > box.maxHeight;
+          final cw = land ? _ph : _pw;
+          final ch = land ? _pw : _ph;
+          final s = math.min(box.maxWidth / cw, box.maxHeight / ch);
+          final ox = (box.maxWidth - cw * s) / 2;
+          final oy = (box.maxHeight - ch * s) / 2;
           return Stack(
             children: [
               Positioned.fill(
                 child: CustomPaint(
-                  painter: _BackdropPainter(s: s, ox: ox, oy: oy, t: _loop),
+                  painter: _BackdropPainter(s: s, ox: ox, oy: oy, gy: land ? 540 : 880, t: _loop),
                 ),
               ),
               Positioned(
                 left: ox,
                 top: oy,
-                width: _w * s,
-                height: _h * s,
+                width: cw * s,
+                height: ch * s,
                 child: FittedBox(
                   fit: BoxFit.contain,
-                  child: SizedBox(width: _w, height: _h, child: _canvas()),
+                  child: SizedBox(width: cw, height: ch, child: land ? _canvasLandscape() : _canvas()),
                 ),
               ),
             ],
@@ -280,6 +284,136 @@ class _InternetScreenState extends State<InternetScreen> with TickerProviderStat
           top: 1890,
           left: 0,
           right: 0,
+          child: _reveal(
+            _aNote,
+            AnimatedBuilder(
+              animation: _loop,
+              builder: (_, child) => Opacity(
+                opacity: 0.75 + 0.25 * (0.5 + 0.5 * math.sin(_loop.value * 2 * math.pi)),
+                child: child,
+              ),
+              child: Text('Reconnecting automatically...',
+                  textAlign: TextAlign.center, style: dzText(31, FontWeight.w400, DzColors.muted)),
+            ),
+            dy: 20,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Landscape layout on a 2160 x 1080 canvas: icon left, text + button right.
+  Widget _canvasLandscape() {
+    const double colLeft = 1100, colWidth = 1040;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Logo
+        Positioned(
+          top: 70,
+          left: 0,
+          right: 0,
+          child: _reveal(
+            _aHeader,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const LogoMark(size: 52),
+                const SizedBox(width: 40),
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: 'Dreza ', style: dzText(50, FontWeight.w700, const Color(0xFFD1D4DC))),
+                  TextSpan(text: 'Fx', style: dzText(50, FontWeight.w700, DzColors.green)),
+                ])),
+              ],
+            ),
+            dy: -30,
+          ),
+        ),
+
+        // Icon disc (centre 540, 540)
+        Positioned(left: 540 - 300, top: 540 - 300, width: 600, height: 600, child: _disc()),
+
+        // OFFLINE badge
+        Positioned(
+          top: 250,
+          left: colLeft,
+          width: colWidth,
+          child: _reveal(
+            _aBadge,
+            Center(
+              child: Container(
+                height: 67,
+                padding: const EdgeInsets.symmetric(horizontal: 26),
+                decoration: BoxDecoration(
+                  color: DzColors.red.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(40),
+                  border: Border.all(color: DzColors.red.withValues(alpha: 0.38), width: 2),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  AnimatedBuilder(
+                    animation: _loop,
+                    builder: (_, __) {
+                      final v = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(_loop.value * 2 * math.pi * 1.5));
+                      return Container(
+                        width: 15,
+                        height: 15,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: DzColors.red.withValues(alpha: v),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 20),
+                  Text('OFFLINE', style: dzText(28, FontWeight.w600, DzColors.red, letterSpacing: 0.6)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+
+        // Title
+        Positioned(
+          top: 350,
+          left: colLeft,
+          width: colWidth,
+          child: _reveal(
+            _aTitle,
+            Text('No internet connection',
+                textAlign: TextAlign.center,
+                style: dzText(76, FontWeight.w700, Colors.white, height: 1.2, letterSpacing: -0.6)),
+          ),
+        ),
+
+        // Subtitle
+        Positioned(
+          top: 490,
+          left: colLeft,
+          width: colWidth,
+          child: _reveal(
+            _aSub,
+            Text(
+              'Check your Wi-Fi or mobile data,\nthen try again. Your saved charts and\ndrawings are safe on this device.',
+              textAlign: TextAlign.center,
+              style: dzText(37, FontWeight.w400, DzColors.muted, height: 56 / 37),
+            ),
+          ),
+        ),
+
+        // Button
+        Positioned(
+          top: 730,
+          left: colLeft + (colWidth - 620) / 2,
+          width: 620,
+          height: 130,
+          child: _reveal(_aBtn, _button(), dy: 50),
+        ),
+
+        // Note
+        Positioned(
+          top: 900,
+          left: colLeft,
+          width: colWidth,
           child: _reveal(
             _aNote,
             AnimatedBuilder(
@@ -438,9 +572,9 @@ class _WifiOffPainter extends CustomPainter {
 
 /// Full-bleed background: subtle grid, breathing green glow, faint candles.
 class _BackdropPainter extends CustomPainter {
-  final double s, ox, oy;
+  final double s, ox, oy, gy;
   final Animation<double> t;
-  _BackdropPainter({required this.s, required this.ox, required this.oy, required this.t})
+  _BackdropPainter({required this.s, required this.ox, required this.oy, required this.gy, required this.t})
       : super(repaint: t);
 
   static const _candles = <List<double>>[
@@ -478,7 +612,7 @@ class _BackdropPainter extends CustomPainter {
     // glow
     final breathe = 0.5 + 0.5 * math.sin(t.value * 2 * math.pi);
     final a = 0.22 + 0.07 * breathe;
-    final centre = Offset(ox + 540 * s, oy + 880 * s);
+    final centre = Offset(ox + 540 * s, oy + gy * s);
     final rad = (620 + 40 * breathe) * s;
     canvas.drawRect(
       Offset.zero & size,
@@ -492,7 +626,7 @@ class _BackdropPainter extends CustomPainter {
     );
 
     // candles, anchored to the bottom of the screen
-    final cx = size.width / 2;
+    final cx = ox + 540 * s;
     final bottom = size.height;
     double X(double v) => cx + (v - 540) * s;
     double Y(double v) => bottom - (2160 - v) * s;
@@ -512,5 +646,6 @@ class _BackdropPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _BackdropPainter old) => old.s != s || old.ox != ox || old.oy != oy;
+  bool shouldRepaint(covariant _BackdropPainter old) =>
+      old.s != s || old.ox != ox || old.oy != oy || old.gy != gy;
 }
